@@ -207,12 +207,13 @@ app.post('/api/admin/events/:id/review', requireAuth, requireAdmin, (req,res) =>
 });
 app.post('/api/admin/users/:id/balance', requireAuth, requireAdmin, (req,res) => {
   const id=Number(req.params.id), amount=Number(req.body.amount), note=clean(req.body.note,160);
-  if (!Number.isInteger(id) || !Number.isInteger(amount) || amount===0 || Math.abs(amount)>1000000 || note.length<2) return res.status(400).json({error:'Укажите корректную сумму и причину.'});
+  if (!Number.isInteger(id) || !Number.isInteger(amount) || amount===0 || Math.abs(amount)>1000000000 || note.length<2) return res.status(400).json({error:'Укажите корректную сумму и причину.'});
   const user=db.prepare('SELECT id FROM users WHERE id=?').get(id);
   if (!user) return res.status(404).json({error:'Пользователь не найден.'});
   const update=db.transaction(()=>{
     const balance=db.prepare('SELECT balance FROM users WHERE id=?').get(id).balance;
     if (balance+amount<0) throw new Error('Нельзя списать больше, чем есть на балансе.');
+    if (balance+amount>Number.MAX_SAFE_INTEGER) throw new Error('Слишком большой баланс.');
     db.prepare('UPDATE users SET balance=balance+? WHERE id=?').run(amount,id);
     db.prepare('INSERT INTO transactions (user_id,amount,kind,description) VALUES (?,?,?,?)').run(id,amount,'admin',note);
   });
