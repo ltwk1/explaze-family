@@ -218,6 +218,20 @@ app.post('/api/admin/users/:id/balance', requireAuth, requireAdmin, (req,res) =>
   });
   try {update();res.json({ok:true});}catch(e){res.status(400).json({error:e.message});}
 });
+const requireOwner = (req,res,next) => {
+  const me = db.prepare('SELECT username FROM users WHERE id=?').get(req.session.user.id);
+  if (me && adminName && me.username.toLowerCase() === adminName.toLowerCase()) return next();
+  res.status(403).json({error:'Эта функция доступна только главному администратору.'});
+};
+app.post('/api/admin/users/:id/password', requireAuth, requireAdmin, requireOwner, (req,res) => {
+  const id=Number(req.params.id), password=String(req.body.password || '');
+  if (!Number.isInteger(id)) return res.status(400).json({error:'Некорректный запрос.'});
+  if (password.length < 10 || password.length > 72) return res.status(400).json({error:'Пароль должен содержать от 10 до 72 символов.'});
+  const user=db.prepare('SELECT id FROM users WHERE id=?').get(id);
+  if (!user) return res.status(404).json({error:'Пользователь не найден.'});
+  db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(password,12),id);
+  res.json({ok:true});
+});
 app.get('/api/admin/catalog', requireAuth, requireAdmin, (req,res)=>res.json({items:CATALOG}));
 app.use('/api', (req,res)=>res.status(404).json({error:'API-маршрут не найден.'}));
 app.listen(PORT,()=>console.log(`Explaze Family запущен: http://localhost:${PORT}`));
