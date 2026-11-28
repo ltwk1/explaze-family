@@ -171,14 +171,18 @@ app.post('/api/events', requireAuth, (req,res) => {
 app.post('/api/purchase', requireAuth, (req,res) => {
   const item=CATALOG.find(x=>x.id===clean(req.body.itemId,50));
   if (!item) return res.status(404).json({error:'Товар не найден.'});
+  const quantity=Number(req.body.quantity ?? 1);
+  if (!Number.isInteger(quantity) || quantity<1 || quantity>100) return res.status(400).json({error:'Количество должно быть от 1 до 100.'});
+  const total=item.price*quantity;
+  const label=quantity>1 ? `${item.name} ×${quantity}` : item.name;
   const buy=db.transaction(()=>{
     const user=db.prepare('SELECT balance FROM users WHERE id=?').get(req.session.user.id);
-    if (user.balance<item.price) throw new Error('Недостаточно материалов для покупки.');
-    db.prepare('UPDATE users SET balance=balance-? WHERE id=?').run(item.price,req.session.user.id);
-    db.prepare('INSERT INTO purchases (user_id,item_id,item_name,price) VALUES (?,?,?,?)').run(req.session.user.id,item.id,item.name,item.price);
-    db.prepare('INSERT INTO transactions (user_id,amount,kind,description) VALUES (?,?,?,?)').run(req.session.user.id,-item.price,'purchase',`Покупка: ${item.name}`);
+    if (user.balance<total) throw new Error('Недостаточно материалов для покупки.');
+    db.prepare('UPDATE users SET balance=balance-? WHERE id=?').run(total,req.session.user.id);
+    db.prepare('INSERT INTO purchases (user_id,item_id,item_name,price) VALUES (?,?,?,?)').run(req.session.user.id,item.id,label,total);
+    db.prepare('INSERT INTO transactions (user_id,amount,kind,description) VALUES (?,?,?,?)').run(req.session.user.id,-total,'purchase',`Покупка: ${label}`);
   });
-  try { buy(); res.json({ok:true,message:`Покупка «${item.name}» оформлена.`}); }
+  try { buy(); res.json({ok:true,message:`Покупка «${label}» оформлена.`}); }
   catch(e) { res.status(400).json({error:e.message}); }
 });
 app.get('/api/admin/overview', requireAuth, requireAdmin, (req,res) => {
