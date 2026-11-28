@@ -232,6 +232,47 @@ app.post('/api/admin/users/:id/password', requireAuth, requireAdmin, requireOwne
   db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(password,12),id);
   res.json({ok:true});
 });
+const OWNER_PAGE = `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Смена паролей</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0d0d0d;color:#eee;margin:0;padding:24px}
+.box{max-width:720px;margin:0 auto}
+h1{font-size:22px;color:#d9b66f}
+.row{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid #2a2a2a;margin-bottom:8px;flex-wrap:wrap}
+.name{flex:1;min-width:140px}
+input{background:#111;color:#eee;border:1px solid #333;padding:8px;min-width:200px}
+button{background:#d9b66f;border:0;padding:9px 14px;cursor:pointer;font-weight:600}
+#msg{margin:12px 0;min-height:20px}
+a{color:#d9b66f}
+</style></head><body><div class="box">
+<h1>Смена пароля игрока</h1>
+<p><a href="/">← На главную</a></p>
+<div id="msg"></div><div id="list"></div></div>
+<script>
+const msg=document.getElementById('msg'),list=document.getElementById('list');
+function say(t,ok){msg.textContent=t;msg.style.color=ok?'#7fd18b':'#ff8d8d';}
+async function load(){
+  const r=await fetch('/api/admin/overview');
+  if(r.status===401){say('Сначала войди на сайт под главным аккаунтом.');return;}
+  if(!r.ok){say('Недостаточно прав.');return;}
+  const data=await r.json();
+  list.textContent='';
+  data.users.forEach(u=>{
+    const row=document.createElement('div');row.className='row';
+    const n=document.createElement('div');n.className='name';n.textContent=u.username+' (id '+u.id+', '+u.role+')';
+    const inp=document.createElement('input');inp.type='text';inp.placeholder='Новый пароль (10–72 символа)';inp.autocomplete='off';
+    const b=document.createElement('button');b.textContent='Сменить';
+    b.onclick=async()=>{
+      const res=await fetch('/api/admin/users/'+u.id+'/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:inp.value})});
+      const j=await res.json().catch(()=>({}));
+      if(res.ok){inp.value='';say('Пароль для '+u.username+' изменён.',true);}else say(j.error||'Ошибка.');
+    };
+    row.append(n,inp,b);list.append(row);
+  });
+}
+load();
+</script></body></html>`;
+app.get('/owner', (req,res) => res.type('html').send(OWNER_PAGE));
 app.get('/api/admin/catalog', requireAuth, requireAdmin, (req,res)=>res.json({items:CATALOG}));
 app.use('/api', (req,res)=>res.status(404).json({error:'API-маршрут не найден.'}));
 app.listen(PORT,()=>console.log(`Explaze Family запущен: http://localhost:${PORT}`));
